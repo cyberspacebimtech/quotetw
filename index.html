@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接案單據通</title>
+<style>
+/* 版面：左側表單編輯、右側 A4 即時預覽；手機改為「編輯／預覽」分頁 */
+:root{
+  --bg:#EDF0F4; --panel:#FFFFFF; --panel-2:#F6F8FA; --ink:#17212C; --muted:#5A6775;
+  --line:#D3DAE2; --accent:#0F6E77; --accent-ink:#FFFFFF; --accent-soft:#E1F1F2;
+  --warn:#9A5B00; --warn-soft:#FFF4DC; --danger:#B3261E;
+  --shadow:0 1px 2px rgba(23,33,44,.08),0 8px 24px rgba(23,33,44,.08);
+  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;
+  --mono:"Cascadia Mono","SF Mono",Consolas,"Noto Sans Mono CJK TC",monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#10161C; --panel:#19212A; --panel-2:#1F2933; --ink:#E5EAF0; --muted:#93A0AD;
+    --line:#2D3946; --accent:#4DB8C2; --accent-ink:#06282C; --accent-soft:#143338;
+    --warn:#F2C46B; --warn-soft:#3A2E12; --danger:#F2857D;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 var(--font);display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ── 頂部列 ── */
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:16px;letter-spacing:.04em;display:flex;align-items:center;gap:8px;margin-right:4px}
+.brand i{width:22px;height:22px;border-radius:5px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink);font-style:normal;font-size:13px;font-weight:700}
+.edition{font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);letter-spacing:.06em}
+.seg{display:flex;background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:2px}
+.seg button{border:0;background:none;padding:5px 14px;border-radius:6px;cursor:pointer;color:var(--muted);font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:700}
+.bar .sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);padding:6px 12px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.btn.small{padding:3px 9px;font-size:13px}
+.btn.danger{color:var(--danger)}
+.pro-tag{display:none;font-size:10px;font-weight:700;letter-spacing:.06em;padding:0 5px;border-radius:4px;background:var(--warn-soft);color:var(--warn)}
+body.lite .pro-tag{display:inline-block}
+
+/* ── 工作區 ── */
+.work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(340px,440px) 1fr}
+.editor{overflow:auto;padding:14px 16px 60px;display:flex;flex-direction:column;gap:10px;border-right:1px solid var(--line)}
+.stage{overflow:auto;padding:24px;display:flex;justify-content:center;align-items:flex-start}
+.mobile-tabs{display:none}
+
+.note{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:8px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:13px}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+details.sec>summary{cursor:pointer;padding:10px 14px;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+details.sec[open]>summary::before{transform:rotate(45deg)}
+details.sec>summary small{font-weight:400;color:var(--muted);margin-left:auto}
+.sec-body{padding:2px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.f{display:flex;flex-direction:column;gap:3px;min-width:0}
+.f>span{font-size:12px;color:var(--muted)}
+input[type=text],input[type=number],input[type=date],input[type=email],input[type=tel],input:not([type]),select,textarea{
+  width:100%;background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:6px 9px;min-width:0}
+textarea{resize:vertical;min-height:64px;line-height:1.5}
+input[type=number]{font-variant-numeric:tabular-nums}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.chk input{margin-top:4px;accent-color:var(--accent)}
+.hint{font-size:12px;color:var(--muted);margin:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.item{border:1px solid var(--line);border-radius:8px;padding:9px;display:flex;flex-direction:column;gap:6px;background:var(--panel-2)}
+.item input{background:var(--panel)}
+.item-top{display:flex;gap:6px}
+.item-top input{font-weight:600}
+.icon{border:1px solid var(--line);background:var(--panel);border-radius:6px;width:30px;height:32px;cursor:pointer;flex:none;color:var(--muted)}
+.icon:hover{color:var(--ink);border-color:var(--accent)}
+.item-nums{display:grid;grid-template-columns:70px 64px 1fr auto;gap:6px;align-items:end}
+.item-nums label{font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.item-nums output{font-variant-numeric:tabular-nums;font-weight:700;padding:6px 2px;white-space:nowrap}
+
+.calc{background:var(--accent-soft);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;font-variant-numeric:tabular-nums}
+.calc div{display:flex;justify-content:space-between;gap:12px}
+.calc .big{font-weight:700;font-size:16px;border-top:1px solid var(--line);padding-top:6px;margin-top:2px}
+.calc .why{font-size:12px;color:var(--muted);display:block}
+.rev{border:1px dashed var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.rev b{font-variant-numeric:tabular-nums}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:28px;height:28px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.swatches button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
+.logo-prev{height:40px;max-width:120px;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff;padding:2px}
+
+/* ── A4 紙張（固定白底，與介面主題無關） ── */
+.paper-wrap{flex:none}
+.paper{--doc:#27408B;width:794px;min-height:1123px;background:#fff;color:#1b1f24;padding:58px 60px 48px;box-shadow:var(--shadow);
+  transform-origin:top left;font:13px/1.6 var(--font);display:flex;flex-direction:column;gap:22px}
+.paper *{box-sizing:border-box}
+.p-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;border-bottom:3px solid var(--doc);padding-bottom:18px}
+.p-seller{display:flex;gap:14px;align-items:center;min-width:0}
+.p-seller img{max-height:62px;max-width:130px;object-fit:contain}
+.p-name{font-size:19px;font-weight:700;line-height:1.3}
+.p-sub{font-size:11.5px;color:#56606b;line-height:1.55;margin-top:3px}
+.p-title{text-align:right;flex:none}
+.p-title h1{margin:0;font-size:30px;letter-spacing:.3em;margin-right:-.3em;color:var(--doc);line-height:1.15;font-weight:700}
+.p-title .en{font-size:10.5px;letter-spacing:.32em;margin-right:-.32em;color:#7b8590;margin-top:4px}
+.p-meta{display:grid;grid-template-columns:1fr 250px;gap:28px}
+.p-lab{font-size:10.5px;letter-spacing:.14em;color:var(--doc);font-weight:700;margin-bottom:4px}
+.p-client b{font-size:16px;display:block;line-height:1.4}
+.p-client span{display:block;font-size:12px;color:#56606b}
+.p-kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:12.5px;align-content:start}
+.p-kv dt{color:#6b7580}.p-kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+table.p-items{width:100%;border-collapse:collapse;font-size:12.5px}
+.p-items th{background:var(--doc);color:#fff;font-weight:600;text-align:left;padding:7px 10px;font-size:11.5px;letter-spacing:.08em}
+.p-items td{padding:7px 10px;border-bottom:1px solid #e3e7ec;vertical-align:top}
+.p-items .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.p-items .c{text-align:center;white-space:nowrap}
+.p-items .idx{color:#8a939d;width:28px}
+.p-items .d{color:#66707b;font-size:11.5px;white-space:pre-wrap}
+.p-items tr{break-inside:avoid}
+.p-sum{display:grid;grid-template-columns:1fr 290px;gap:28px;align-items:start;break-inside:avoid}
+.p-upper{border:1px solid #d9dee4;border-radius:4px;padding:9px 12px;font-size:12.5px}
+.p-upper b{font-size:14px;letter-spacing:.06em}
+.p-tot{font-variant-numeric:tabular-nums;font-size:12.5px}
+.p-tot div{display:flex;justify-content:space-between;padding:4px 10px}
+.p-tot .minus{color:#8a3a2f}
+.p-tot .grand{background:var(--doc);color:#fff;font-weight:700;font-size:15px;padding:9px 10px;margin-top:5px;border-radius:3px}
+.p-tot .net{font-weight:700;border-top:1px solid #cfd5dc;margin-top:4px;padding-top:7px}
+.p-tot small{display:block;text-align:right;color:#7b8590;font-size:10.5px;padding:3px 10px 0}
+.p-block{font-size:12.5px;break-inside:avoid}
+.p-block p{margin:0;white-space:pre-wrap;color:#343b43}
+.p-two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.p-sign{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:auto;padding-top:6px;break-inside:avoid}
+.p-sign div{border-top:1px solid #1b1f24;padding-top:6px;font-size:11.5px;color:#56606b;display:flex;justify-content:space-between;margin-top:44px}
+.p-foot{text-align:center;font-size:10px;color:#9aa3ad;letter-spacing:.08em}
+.p-grid{display:grid;grid-template-columns:110px 1fr 110px 1fr;border:1px solid #cfd5dc;font-size:12.5px}
+.p-grid>div{padding:8px 10px;border-bottom:1px solid #cfd5dc;border-right:1px solid #cfd5dc;min-height:36px}
+.p-grid>div:nth-child(4n){border-right:0}
+.p-grid .h{background:#f3f5f7;color:#56606b;font-size:11.5px}
+.p-grid .w{grid-column:span 3;border-right:0}
+.p-cats{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px}
+.p-cats span::before{content:"☐ "}.p-cats span.on::before{content:"☑ "}.p-cats span.on{font-weight:700}
+
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:0;width:min(560px,calc(100vw - 32px));box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(10,16,22,.5)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:16px}
+.dlg-b{padding:16px 18px;display:flex;flex-direction:column;gap:12px;max-height:65vh;overflow:auto}
+.dlg-b h3{margin:6px 0 0;font-size:14px}
+.dlg-b p,.dlg-b ul{margin:0}.dlg-b ul{padding-left:20px}
+.dlg-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.doclist{display:flex;flex-direction:column;gap:8px}
+.docrow{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.docrow div{flex:1;min-width:0}
+.docrow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.docrow small{color:var(--muted);font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
+.toast.on{opacity:1}
+
+@media (max-width:900px){
+  .work{grid-template-columns:1fr}
+  .editor{border-right:0}
+  .stage{padding:16px}
+  .mobile-tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel)}
+  .mobile-tabs button{flex:1;border:0;background:none;padding:9px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer}
+  .mobile-tabs button[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+  body[data-view="edit"] .stage{display:none}
+  body[data-view="preview"] .editor{display:none}
+  .bar .lbl{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{
+  @page{size:A4;margin:13mm 14mm}
+  html,body{height:auto;background:#fff}
+  .bar,.editor,.mobile-tabs,dialog,.toast{display:none!important}
+  .work{display:block}
+  .stage{display:block!important;padding:0;overflow:visible}
+  .paper-wrap{width:auto!important;height:auto!important}
+  .paper{transform:none!important;width:auto;min-height:0;padding:0;box-shadow:none;gap:18px}
+  .p-items th,.p-tot .grand{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body data-view="edit">
+
+<header class="bar">
+  <div class="brand"><i>單</i><span id="brandName">接案單據通</span><span class="edition" id="editionTag">PRO</span></div>
+  <div class="seg" role="group" aria-label="單據類型" id="typeSeg">
+    <button type="button" data-type="quote">報價單</button>
+    <button type="button" data-type="invoice">請款單</button>
+    <button type="button" data-type="labor">勞報單</button>
+  </div>
+  <span class="sp"></span>
+  <button class="btn" type="button" id="btnNew">＋<span class="lbl">新單據</span></button>
+  <button class="btn" type="button" id="btnBox">▤<span class="lbl">單據匣</span><span class="pro-tag">PRO</span></button>
+  <button class="btn" type="button" id="btnHelp">？<span class="lbl">說明</span></button>
+  <button class="btn primary" type="button" id="btnPrint">列印／存成 PDF</button>
+</header>
+
+<nav class="mobile-tabs" aria-label="檢視切換">
+  <button type="button" data-view="edit">編輯</button>
+  <button type="button" data-view="preview">預覽</button>
+</nav>
+
+<main class="work">
+  <section class="editor" id="editor" aria-label="編輯單據">
+    <div class="note" id="sampleNote" hidden>
+      <span>目前顯示的是<b>範例資料</b>，可直接修改，或清空後填入你自己的內容。</span>
+      <button class="btn small" type="button" id="btnClearSample">清空範例</button>
+    </div>
+    <div class="note" id="liteNote" hidden>
+      <span>你正在使用<b>免費版</b>，單據底部會帶有製作標記。</span>
+      <button class="btn small" type="button" data-upgrade>看看 Pro 版</button>
+    </div>
+
+    <details class="sec" open>
+      <summary>單據資訊</summary>
+      <div class="sec-body">
+        <div class="g2">
+          <label class="f"><span>單據編號</span><input id="f-no" data-k="no"></label>
+          <label class="f"><span>日期</span><input id="f-date" type="date" data-k="date"></label>
+        </div>
+        <div class="g2">
+          <label class="f" data-show="quote"><span>報價有效天數</span><input id="f-valid" type="number" min="0" data-k="validDays"></label>
+          <label class="f" data-show="invoice"><span>付款期限</span><input id="f-due" type="date" data-k="dueDate"></label>
+          <label class="f"><span>專案名稱（選填）</span><input id="f-project" data-k="project" placeholder="例：2026 品牌改版"></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary><span id="sellerTitle">我方資料</span><small>會自動記住</small></summary>
+      <div class="sec-body">
+        <div class="g2">
+          <label class="f"><span id="sellerNameLab">名稱／工作室</span><input id="f-s-name" data-k="seller.name"></label>
+          <label class="f" data-hide="labor"><span>統一編號（選填）</span><input id="f-s-tax" data-k="seller.taxId" inputmode="numeric"></label>
+          <label class="f" data-show="labor"><span>身分證字號</span><input id="f-s-id" data-k="seller.idNo" placeholder="可留空，列印後手寫"></label>
+        </div>
+        <div class="g2">
+          <label class="f"><span>電話</span><input id="f-s-phone" type="tel" data-k="seller.phone"></label>
+          <label class="f"><span>Email</span><input id="f-s-email" type="email" data-k="seller.email"></label>
+        </div>
+        <label class="f" data-hide="labor"><span>聯絡人</span><input id="f-s-contact" data-k="seller.contact"></label>
+        <label class="f"><span>聯絡地址</span><input id="f-s-addr" data-k="seller.address"></label>
+        <label class="f" data-show="labor"><span>戶籍地址</span><input id="f-s-reg" data-k="seller.regAddress" placeholder="報稅用，需與身分證相同"></label>
+        <p class="hint" data-show="labor">身分證字號等個資只存在你這台裝置的瀏覽器裡，不會上傳到任何地方。</p>
+        <div class="row" data-hide="labor">
+          <button class="btn small" type="button" id="btnLogo">上傳 Logo <span class="pro-tag">PRO</span></button>
+          <img class="logo-prev" id="logoPrev" alt="Logo 預覽" hidden>
+          <button class="btn small" type="button" id="btnLogoDel" hidden>移除</button>
+          <input type="file" id="logoFile" accept="image/*" hidden>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary><span id="clientTitle">客戶資料</span></summary>
+      <div class="sec-body">
+        <div class="row">
+          <select id="clientPick" aria-label="選擇常用客戶" style="flex:1"><option value="">選擇常用客戶…</option></select>
+          <button class="btn small" type="button" id="btnSaveClient">存為常用 <span class="pro-tag">PRO</span></button>
+        </div>
+        <div class="g2">
+          <label class="f"><span>公司／客戶名稱</span><input id="f-c-name" data-k="client.name"></label>
+          <label class="f"><span>統一編號</span><input id="f-c-tax" data-k="client.taxId" inputmode="numeric"></label>
+        </div>
+        <div class="g2">
+          <label class="f"><span>聯絡人</span><input id="f-c-contact" data-k="client.contact"></label>
+          <label class="f"><span>電話</span><input id="f-c-phone" type="tel" data-k="client.phone"></label>
+        </div>
+        <div class="g2">
+          <label class="f"><span>Email</span><input id="f-c-email" type="email" data-k="client.email"></label>
+          <label class="f"><span>地址</span><input id="f-c-addr" data-k="client.address"></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary><span id="itemsTitle">品項</span><small id="itemsCount"></small></summary>
+      <div class="sec-body">
+        <div id="items" style="display:flex;flex-direction:column;gap:8px"></div>
+        <div class="row">
+          <button class="btn small" type="button" id="btnAddItem">＋ 新增品項</button>
+          <label class="f" style="flex-direction:row;align-items:center;gap:8px;margin-left:auto"><span>折扣金額</span><input id="f-discount" type="number" min="0" data-k="discount" style="width:110px"></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>稅務與實領試算</summary>
+      <div class="sec-body">
+        <label class="f" data-hide="labor"><span>計稅方式</span>
+          <select id="f-taxmode" data-k="taxMode">
+            <option value="personal">個人接案（客戶代扣所得稅＋二代健保）</option>
+            <option value="add">公司／行號：營業稅 5% 外加</option>
+            <option value="incl">公司／行號：營業稅 5% 內含</option>
+            <option value="none">不計稅</option>
+          </select>
+        </label>
+        <div data-personal style="display:flex;flex-direction:column;gap:10px">
+          <label class="f"><span>所得類別</span>
+            <select id="f-cat" data-k="cat">
+              <option value="9A">執行業務所得（9A）— 設計、開發、顧問等專業接案</option>
+              <option value="9B">稿費、版稅、講演鐘點費（9B）</option>
+              <option value="50">兼職薪資（50）</option>
+            </select>
+          </label>
+          <label class="chk"><input id="f-nhiex" type="checkbox" data-k="nhiExempt"><span>我免扣二代健保補充保費（例：已在職業工會加保，可出示證明）</span></label>
+          <label class="chk" data-hide="labor"><input id="f-showded" type="checkbox" data-k="showDeduct"><span>在單據上列出代扣明細與實領金額</span></label>
+        </div>
+        <div class="calc" id="calcBox" aria-live="polite"></div>
+        <div class="rev" data-personal>
+          <label class="f"><span>反推報價：我想實際拿到多少？ <span class="pro-tag">PRO</span></span>
+            <input id="f-target" type="number" min="0" placeholder="例：50000"></label>
+          <div id="revOut" class="hint">輸入想實拿的金額，會算出報價要開多少才不會被扣到少拿。</div>
+          <div class="row"><button class="btn small" type="button" id="btnRevApply" hidden>套用到品項單價</button></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>備註與條款</summary>
+      <div class="sec-body">
+        <label class="f"><span>備註</span><textarea id="f-notes" data-k="notes"></textarea></label>
+        <label class="f" data-hide="labor"><span>付款與合作條款</span><textarea id="f-terms" data-k="terms" rows="4"></textarea></label>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>收款帳戶</summary>
+      <div class="sec-body">
+        <div class="g2">
+          <label class="f"><span>銀行（含代碼）</span><input id="f-b-bank" data-k="bank.bank" placeholder="例：國泰世華 013"></label>
+          <label class="f"><span>分行</span><input id="f-b-branch" data-k="bank.branch"></label>
+        </div>
+        <div class="g2">
+          <label class="f"><span>戶名</span><input id="f-b-name" data-k="bank.name"></label>
+          <label class="f"><span>帳號</span><input id="f-b-acc" data-k="bank.account" inputmode="numeric"></label>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>外觀 <span class="pro-tag">PRO</span></summary>
+      <div class="sec-body">
+        <div class="f"><span>單據主色</span><div class="swatches" id="swatches"></div></div>
+        <label class="chk"><input id="f-roc" type="checkbox"><span>日期用民國年顯示（115/11/14）</span></label>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>稅率與門檻設定<small>115 年度預設</small></summary>
+      <div class="sec-body">
+        <p class="hint">預設值依 115 年（2026）規定。法規每年可能調整，請以國稅局與健保署公告為準，數字可在此自行修改。</p>
+        <div class="g2">
+          <label class="f"><span>營業稅率 %</span><input id="r-vat" type="number" step="0.01" data-r="vat"></label>
+          <label class="f"><span>補充保費費率 %</span><input id="r-nhi" type="number" step="0.01" data-r="nhi"></label>
+        </div>
+        <div class="g3">
+          <label class="f"><span>9A/9B 扣繳率 %</span><input id="r-wht" type="number" step="0.01" data-r="wht"></label>
+          <label class="f"><span>稅額免扣上限</span><input id="r-whtfree" type="number" data-r="whtFree"></label>
+          <label class="f"><span>補充保費起扣</span><input id="r-nhimin" type="number" data-r="nhiMin"></label>
+        </div>
+        <div class="g3">
+          <label class="f"><span>兼職薪資扣繳 %</span><input id="r-wagewht" type="number" step="0.01" data-r="wageWht"></label>
+          <label class="f"><span>薪資起扣點</span><input id="r-wagemin" type="number" data-r="wageMin"></label>
+          <label class="f"><span>薪資補充保費起扣</span><input id="r-wagenhi" type="number" data-r="wageNhiMin"></label>
+        </div>
+        <div class="row">
+          <button class="btn small" type="button" id="btnRatesReset">還原預設</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>資料備份 <span class="pro-tag">PRO</span></summary>
+      <div class="sec-body">
+        <p class="hint">所有資料只存在這個瀏覽器。換電腦或清除瀏覽資料前，請先匯出備份。</p>
+        <div class="row">
+          <button class="btn small" type="button" id="btnExport">匯出備份檔</button>
+          <button class="btn small" type="button" id="btnImport">匯入備份檔</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="stage" id="stage" aria-label="單據預覽">
+    <div class="paper-wrap" id="paperWrap"><div class="paper" id="paper"></div></div>
+  </section>
+</main>
+
+<dialog id="dlgBox">
+  <div class="dlg-h"><span>單據匣</span><button class="icon" type="button" data-close aria-label="關閉">×</button></div>
+  <div class="dlg-b"><div class="doclist" id="docList"></div></div>
+  <div class="dlg-f"><button class="btn primary" type="button" id="btnSaveDoc">儲存目前單據</button></div>
+</dialog>
+
+<dialog id="dlgHelp">
+  <div class="dlg-h"><span>使用說明</span><button class="icon" type="button" data-close aria-label="關閉">×</button></div>
+  <div class="dlg-b">
+    <h3>怎麼存成 PDF？</h3>
+    <p>按右上角「列印／存成 PDF」，在列印視窗把「目的地／印表機」改成<b>另存為 PDF</b>，並取消勾選「頁首與頁尾」，就能得到乾淨的 A4 檔案。</p>
+    <h3>三種單據什麼時候用？</h3>
+    <ul>
+      <li><b>報價單</b>：接案前給客戶確認金額與條件。</li>
+      <li><b>請款單</b>：完成後向客戶請款，附上匯款帳戶。</li>
+      <li><b>勞報單</b>（勞務報酬單）：個人沒有發票時，客戶付款報帳用的憑證。</li>
+    </ul>
+    <h3>個人接案會被扣什麼？</h3>
+    <ul>
+      <li><b>所得稅扣繳</b>：執行業務所得（9A）、稿費（9B）扣 10%；算出來的稅額不超過 2,000 元（也就是單次給付 20,000 元以下）免扣。</li>
+      <li><b>二代健保補充保費</b>：單次給付達 20,000 元扣 2.11%；兼職薪資則是單次達基本工資（115 年為 29,500 元）才扣。</li>
+      <li><b>兼職薪資（50）</b>：單次給付達 90,501 元才預扣 5% 所得稅。</li>
+    </ul>
+    <p class="hint">被扣繳的稅款不是多繳，隔年 5 月報稅時可以抵稅或退稅。本工具的試算僅供參考，實際金額以付款單位與國稅局、健保署規定為準。</p>
+    <h3>資料存在哪裡？</h3>
+    <p>全部存在你自己的瀏覽器，不需要帳號、不會上傳。清除瀏覽資料會一併刪除，重要單據請存成 PDF 或匯出備份。</p>
+  </div>
+</dialog>
+
+<dialog id="dlgUp">
+  <div class="dlg-h"><span>Pro 版功能</span><button class="icon" type="button" data-close aria-label="關閉">×</button></div>
+  <div class="dlg-b">
+    <p>這項功能在 Pro 版提供。Pro 版一次買斷，包含：</p>
+    <ul>
+      <li>單據不帶製作標記，可放自己的 Logo、換主色</li>
+      <li>反推報價：輸入想實拿的金額，自動算出該開多少</li>
+      <li>單據匣：保存、載入、複製過去的單據</li>
+      <li>常用客戶清單，一鍵帶入</li>
+      <li>資料備份匯出／匯入</li>
+    </ul>
+  </div>
+  <div class="dlg-f"><a class="btn primary" id="upLink" target="_blank" rel="noopener" hidden>前往購買 Pro 版</a></div>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <div class="dlg-h"><span id="cfTitle">確認</span></div>
+  <div class="dlg-b"><p id="cfText"></p></div>
+  <div class="dlg-f"><button class="btn" type="button" id="cfNo">取消</button><button class="btn primary" type="button" id="cfYes">確定</button></div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* ═══════════ 賣家設定：只要改這兩行 ═══════════ */
+const EDITION = "lite";            // "pro" = 付費版；"lite" = 免費引流版
+const SHOP = {
+  brand: "接案單據通",             // 你的產品名稱
+  upgradeUrl: "https://portaly.cc/quotetw/product/y4RAXeTHpV61kkq7QgA4"  // 免費版的「前往購買」連結，填你的賣場網址
+};
+/* ═════════════════════════════════════════════ */
+
+const PRO = EDITION === "pro";
+const KEY = "jiean-danju-v1";
+const TYPES = {
+  quote:   { zh: "報價單",     en: "QUOTATION",          prefix: "Q" },
+  invoice: { zh: "請款單",     en: "PAYMENT REQUEST",    prefix: "P" },
+  labor:   { zh: "勞務報酬單", en: "SERVICE FEE RECEIPT", prefix: "L" }
+};
+const CATS = { "9A": "執行業務所得（9A）", "9B": "稿費／版稅／講演鐘點費（9B）", "50": "兼職薪資（50）" };
+const DEFAULT_RATES = { vat: 5, wht: 10, whtFree: 2000, nhi: 2.11, nhiMin: 20000, wageWht: 5, wageMin: 90501, wageNhiMin: 29500 };
+const ACCENTS = [["靛藍", "#27408B"], ["墨綠", "#1F6B58"], ["朱紅", "#A8322A"], ["墨黑", "#23282E"], ["赭金", "#8C6218"], ["葡萄紫", "#5A3E8A"]];
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = n => "NT$ " + Math.round(n).toLocaleString("en-US");
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => iso(new Date());
+const plusDays = (s, n) => { const d = s ? new Date(s + "T00:00:00") : new Date(); d.setDate(d.getDate() + num(n)); return iso(d); };
+
+/* ── 金額試算（純函式） ── */
+function deduct(gross, cat, exempt, R) {
+  let wht = 0, nhi = 0;
+  if (cat === "50") {
+    if (gross >= R.wageMin) wht = Math.floor(gross * R.wageWht / 100);
+    if (!exempt && gross >= R.wageNhiMin) nhi = Math.round(gross * R.nhi / 100);
+  } else {
+    const t = Math.floor(gross * R.wht / 100);
+    if (t > R.whtFree) wht = t;
+    if (!exempt && gross >= R.nhiMin) nhi = Math.round(gross * R.nhi / 100);
+  }
+  return { wht, nhi, net: gross - wht - nhi };
+}
+function modeOf(d) { return d.type === "labor" ? "personal" : d.taxMode; }
+function calc(d, R) {
+  const sub = d.items.reduce((s, it) => s + Math.round(num(it.qty) * num(it.price)), 0);
+  const disc = Math.min(Math.max(0, Math.round(num(d.discount))), Math.max(sub, 0));
+  const base = sub - disc, mode = modeOf(d);
+  const r = { mode, sub, disc, base, vat: 0, untaxed: base, total: base, wht: 0, nhi: 0, net: base };
+  if (mode === "add") { r.vat = Math.round(base * R.vat / 100); r.total = base + r.vat; r.net = r.total; }
+  else if (mode === "incl") { r.untaxed = Math.round(base / (1 + R.vat / 100)); r.vat = base - r.untaxed; }
+  else if (mode === "personal") Object.assign(r, deduct(base, d.cat, d.nhiExempt, R));
+  return r;
+}
+/* 反推：要實拿 target，報酬總額最少要開多少 */
+function grossFor(target, cat, exempt, R) {
+  target = Math.max(0, Math.round(target));
+  const net = g => deduct(g, cat, exempt, R).net;
+  let g = target, guard = 0;
+  while (net(g) < target && guard++ < 500) g += Math.max(1, target - net(g));
+  while (g > target && net(g - 1) >= target) g--;
+  return g;
+}
+/* 金額大寫：41800 → 肆萬壹仟捌佰 */
+function upperNum(n) {
+  n = Math.max(0, Math.round(n));
+  if (n === 0) return "零";
+  const D = "零壹貳參肆伍陸柒捌玖", U = ["仟", "佰", "拾", ""], S = ["", "萬", "億", "兆"];
+  const sec = p => {
+    const ds = [Math.floor(p / 1000), Math.floor(p / 100) % 10, Math.floor(p / 10) % 10, p % 10];
+    let r = "", z = false;
+    ds.forEach((d, i) => { if (d === 0) z = r !== ""; else { if (z) r += "零"; z = false; r += D[d] + U[i]; } });
+    return r;
+  };
+  const parts = [];
+  while (n > 0) { parts.push(n % 10000); n = Math.floor(n / 10000); }
+  let r = "";
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (p === 0) continue;
+    if (r !== "" && (p < 1000 || parts[i + 1] === 0)) r += "零";
+    r += sec(p) + S[i];
+  }
+  return r;
+}
+
+/* ── 資料 ── */
+function blankDoc(keep) {
+  const k = keep || {};
+  return {
+    id: "d" + Date.now().toString(36), type: k.type || "quote", no: "", autoNo: true, date: today(), validDays: 30, dueDate: plusDays(today(), 14), project: "",
+    seller: k.seller ? { ...k.seller } : { name: "", taxId: "", contact: "", phone: "", email: "", address: "", idNo: "", regAddress: "", logo: "" },
+    client: { name: "", taxId: "", contact: "", phone: "", email: "", address: "" },
+    items: [{ name: "", desc: "", qty: 1, unit: "式", price: 0 }],
+    discount: 0, taxMode: k.taxMode || "personal", cat: k.cat || "9A", nhiExempt: !!k.nhiExempt, showDeduct: k.showDeduct !== false,
+    notes: "", terms: k.terms || "", bank: k.bank ? { ...k.bank } : { bank: "", branch: "", name: "", account: "" },
+    accent: k.accent || ACCENTS[0][1]
+  };
+}
+function sampleDoc() {
+  const d = blankDoc();
+  Object.assign(d.seller, { name: "王小明設計工作室", contact: "王小明", phone: "0912-345-678", email: "hello@example.com", address: "台北市大安區範例路 1 號 2 樓" });
+  Object.assign(d.client, { name: "好日子咖啡有限公司", taxId: "00000000", contact: "陳經理" });
+  d.project = "品牌識別與菜單設計";
+  d.items = [
+    { name: "品牌識別設計", desc: "Logo 提案 3 款，含 2 次修改與標準色規範", qty: 1, unit: "式", price: 28000 },
+    { name: "菜單排版設計", desc: "A3 雙面，交付印刷用檔案", qty: 2, unit: "款", price: 4500 },
+    { name: "社群貼文模板", desc: "IG 方形版型，可自行替換文字", qty: 6, unit: "張", price: 800 }
+  ];
+  d.terms = "1. 簽回本報價單後，預付 50% 訂金即開始製作。\n2. 尾款於結案交付檔案後 7 日內付清。\n3. 報價含 2 次修改，超出部分另行報價。";
+  d.notes = "以上金額為報酬總額，付款時將依規定代扣所得稅與二代健保補充保費。";
+  return d;
+}
+let store = load();
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (s && s.doc && Array.isArray(s.doc.items)) {
+      s.rates = { ...DEFAULT_RATES, ...(s.rates || {}) }; s.docs = s.docs || []; s.clients = s.clients || [];
+      return s;
+    }
+  } catch (e) { /* 無法讀取就用預設 */ }
+  return { doc: sampleDoc(), docs: [], clients: [], rates: { ...DEFAULT_RATES }, roc: false, isSample: true };
+}
+let saveTimer;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* 私密模式等情況下略過 */ } }, 200);
+}
+const doc = () => store.doc;
+function getPath(o, p) { return p.split(".").reduce((a, k) => (a == null ? a : a[k]), o); }
+function setPath(o, p, v) { const ks = p.split("."); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; }
+function nextNo(type, date) {
+  const base = TYPES[type].prefix + (date || today()).replace(/-/g, "");
+  const used = store.docs.filter(x => x.doc.id !== doc().id && (x.doc.no || "").startsWith(base)).length;
+  return `${base}-${pad(used + 1)}`;
+}
+function fmtDate(s) {
+  if (!s) return "";
+  const [y, m, d] = s.split("-");
+  return store.roc ? `${y - 1911}/${m}/${d}` : `${y}/${m}/${d}`;
+}
+
+/* ── 預覽 ── */
+function renderPaper() {
+  const d = doc(), R = store.rates, c = calc(d, R), T = TYPES[d.type];
+  const paper = $("#paper");
+  paper.style.setProperty("--doc", PRO ? d.accent : ACCENTS[0][1]);
+  const lines = (...xs) => xs.filter(Boolean).map(esc).join("　");
+  const itemsRows = d.items.filter(it => it.name || num(it.price)).map((it, i) => `
+    <tr><td class="idx">${i + 1}</td>
+      <td><b>${esc(it.name)}</b>${it.desc ? `<div class="d">${esc(it.desc)}</div>` : ""}</td>
+      <td class="c">${esc(it.qty)} ${esc(it.unit)}</td>
+      <td class="n">${Math.round(num(it.price)).toLocaleString("en-US")}</td>
+      <td class="n">${Math.round(num(it.qty) * num(it.price)).toLocaleString("en-US")}</td></tr>`).join("");
+  const itemsTable = `<table class="p-items"><thead><tr><th></th><th>${d.type === "labor" ? "勞務內容" : "品項"}</th><th style="text-align:center">數量</th><th style="text-align:right">單價</th><th style="text-align:right">金額</th></tr></thead>
+    <tbody>${itemsRows || `<tr><td colspan="5" style="color:#8a939d;text-align:center">尚未填寫品項</td></tr>`}</tbody></table>`;
+  const whtLabel = d.cat === "50" ? R.wageWht : R.wht;
+  const dedRows = `
+    <div class="minus"><span>代扣所得稅（${whtLabel}%）</span><span>${c.wht ? "− " + money(c.wht) : "免扣"}</span></div>
+    <div class="minus"><span>二代健保補充保費（${R.nhi}%）</span><span>${c.nhi ? "− " + money(c.nhi) : "免扣"}</span></div>
+    <div class="net"><span>實領金額</span><span>${money(c.net)}</span></div>`;
+  let tot = `<div><span>小計</span><span>${money(c.sub)}</span></div>`;
+  if (c.disc) tot += `<div><span>折扣</span><span>− ${money(c.disc)}</span></div>`;
+  if (c.mode === "add") tot += `<div><span>未稅金額</span><span>${money(c.base)}</span></div><div><span>營業稅（${R.vat}%）</span><span>${money(c.vat)}</span></div><div class="grand"><span>總計（含稅）</span><span>${money(c.total)}</span></div>`;
+  else if (c.mode === "incl") tot += `<div class="grand"><span>總計（含稅）</span><span>${money(c.total)}</span></div><small>其中未稅 ${money(c.untaxed)}、營業稅 ${money(c.vat)}</small>`;
+  else if (c.mode === "personal") tot += `<div class="grand"><span>${d.type === "labor" ? "給付總額" : "報酬總額"}</span><span>${money(c.total)}</span></div>${(d.type === "labor" || d.showDeduct) ? dedRows : ""}`;
+  else tot += `<div class="grand"><span>總計</span><span>${money(c.total)}</span></div>`;
+  const upperAmt = c.mode === "personal" && d.type === "labor" ? c.net : c.total;
+  const upper = `<div class="p-upper"><div class="p-lab">${d.type === "labor" ? "實領金額（大寫）" : "總計（大寫）"}</div><b>新臺幣 ${upperNum(upperAmt)} 元整</b></div>`;
+  const b = d.bank, hasBank = b.bank || b.account || b.name;
+  const bankBlock = hasBank ? `<div class="p-block"><div class="p-lab">匯款帳戶</div><p>${lines(b.bank, b.branch)}\n戶名：${esc(b.name)}\n帳號：${esc(b.account)}</p></div>` : "";
+  const notesBlock = d.notes ? `<div class="p-block"><div class="p-lab">備註</div><p>${esc(d.notes)}</p></div>` : "";
+  const foot = PRO ? "" : `<div class="p-foot">以「${esc(SHOP.brand)}」免費版製作</div>`;
+  let html;
+
+  if (d.type === "labor") {
+    const s = d.seller, cl = d.client;
+    html = `
+    <div class="p-head"><div class="p-seller"><div><div class="p-name">${esc(cl.name) || "（給付單位）"}</div><div class="p-sub">${cl.taxId ? "統一編號 " + esc(cl.taxId) : ""}</div></div></div>
+      <div class="p-title"><h1>${T.zh}</h1><div class="en">${T.en}</div></div></div>
+    <div class="p-kv" style="grid-template-columns:auto auto 1fr auto auto;gap:3px 12px"><dt>編號</dt><dd style="text-align:left">${esc(d.no)}</dd><span></span><dt>填表日期</dt><dd>${fmtDate(d.date)}</dd></div>
+    <div><div class="p-lab">領款人資料</div>
+      <div class="p-grid">
+        <div class="h">姓名</div><div>${esc(s.name)}</div><div class="h">身分證字號</div><div>${esc(s.idNo)}</div>
+        <div class="h">聯絡電話</div><div>${esc(s.phone)}</div><div class="h">Email</div><div>${esc(s.email)}</div>
+        <div class="h">戶籍地址</div><div class="w">${esc(s.regAddress)}</div>
+        <div class="h" style="border-bottom:0">通訊地址</div><div class="w" style="border-bottom:0">${esc(s.address)}</div>
+      </div></div>
+    <div><div class="p-lab">所得類別</div><div class="p-cats">${["9A", "9B", "50"].map(k => `<span class="${k === d.cat ? "on" : ""}">${CATS[k]}</span>`).join("")}</div></div>
+    ${d.project ? `<div class="p-block"><div class="p-lab">專案名稱</div><p>${esc(d.project)}</p></div>` : ""}
+    ${itemsTable}
+    <div class="p-sum"><div style="display:flex;flex-direction:column;gap:12px">${upper}${bankBlock}</div><div class="p-tot">${tot}</div></div>
+    ${notesBlock}
+    <div class="p-block"><p style="font-size:11.5px;color:#56606b">本人確認已提供上列勞務，並同意給付單位依稅法及全民健康保險法規定代為扣繳所得稅與補充保費。</p></div>
+    <div class="p-sign"><div><span>領款人簽章</span><span>日期　　年　　月　　日</span></div><div><span>給付單位經辦</span><span>日期　　年　　月　　日</span></div></div>${foot}`;
+  } else {
+    const s = d.seller, cl = d.client;
+    const logo = PRO && s.logo ? `<img src="${s.logo}" alt="">` : "";
+    const meta = d.type === "quote"
+      ? `<dt>報價單號</dt><dd>${esc(d.no)}</dd><dt>報價日期</dt><dd>${fmtDate(d.date)}</dd><dt>有效期限</dt><dd>${fmtDate(plusDays(d.date, d.validDays))}</dd>`
+      : `<dt>請款單號</dt><dd>${esc(d.no)}</dd><dt>請款日期</dt><dd>${fmtDate(d.date)}</dd><dt>付款期限</dt><dd>${fmtDate(d.dueDate)}</dd>`;
+    html = `
+    <div class="p-head"><div class="p-seller">${logo}<div><div class="p-name">${esc(s.name) || "（你的名稱）"}</div>
+      <div class="p-sub">${[s.taxId && "統一編號 " + esc(s.taxId), esc(s.contact), esc(s.phone), esc(s.email)].filter(Boolean).join("　｜　")}${s.address ? "<br>" + esc(s.address) : ""}</div></div></div>
+      <div class="p-title"><h1>${T.zh}</h1><div class="en">${T.en}</div></div></div>
+    <div class="p-meta"><div class="p-client"><div class="p-lab">${d.type === "quote" ? "報價對象" : "請款對象"}</div><b>${esc(cl.name) || "（客戶名稱）"}</b>
+      <span>${[cl.taxId && "統一編號 " + esc(cl.taxId), cl.contact && esc(cl.contact) + " 收"].filter(Boolean).join("　｜　")}</span>
+      <span>${lines(cl.phone, cl.email)}</span><span>${esc(cl.address)}</span>
+      ${d.project ? `<span style="margin-top:6px;color:#1b1f24">專案：${esc(d.project)}</span>` : ""}</div>
+      <dl class="p-kv">${meta}</dl></div>
+    ${itemsTable}
+    <div class="p-sum"><div style="display:flex;flex-direction:column;gap:12px">${upper}${notesBlock}</div><div class="p-tot">${tot}</div></div>
+    ${(d.terms || hasBank) ? `<div class="p-two">${d.terms ? `<div class="p-block"><div class="p-lab">付款與合作條款</div><p>${esc(d.terms)}</p></div>` : "<div></div>"}${bankBlock}</div>` : ""}
+    <div class="p-sign">${d.type === "quote"
+      ? `<div><span>報價方簽章</span><span></span></div><div><span>客戶確認簽章（簽回即視為同意）</span><span></span></div>`
+      : `<div><span>請款人簽章</span><span></span></div><div><span>客戶簽收</span><span></span></div>`}</div>${foot}`;
+  }
+  paper.innerHTML = html;
+  renderCalc(c);
+  fit();
+}
+
+function renderCalc(c) {
+  const d = doc(), R = store.rates, box = $("#calcBox");
+  let h = `<div><span>小計${c.disc ? "（已折扣）" : ""}</span><span>${money(c.base)}</span></div>`;
+  if (c.mode === "personal") {
+    const isWage = d.cat === "50";
+    const whtWhy = c.wht ? "" : isWage ? `未達 ${R.wageMin.toLocaleString()} 元，免預扣` : `稅額未超過 ${R.whtFree.toLocaleString()} 元，免扣`;
+    const nhiMin = isWage ? R.wageNhiMin : R.nhiMin;
+    const nhiWhy = c.nhi ? "" : d.nhiExempt ? "已勾選免扣" : `未達 ${nhiMin.toLocaleString()} 元，免扣`;
+    h += `<div><span>代扣所得稅 ${isWage ? R.wageWht : R.wht}%<span class="why">${whtWhy}</span></span><span>${c.wht ? "− " + money(c.wht) : "NT$ 0"}</span></div>
+      <div><span>二代健保補充保費 ${R.nhi}%<span class="why">${nhiWhy}</span></span><span>${c.nhi ? "− " + money(c.nhi) : "NT$ 0"}</span></div>
+      <div class="big"><span>你實際拿到</span><span>${money(c.net)}</span></div>`;
+  } else if (c.mode === "add") h += `<div><span>營業稅 ${R.vat}%</span><span>＋ ${money(c.vat)}</span></div><div class="big"><span>客戶應付</span><span>${money(c.total)}</span></div>`;
+  else if (c.mode === "incl") h += `<div><span>其中營業稅 ${R.vat}%</span><span>${money(c.vat)}</span></div><div class="big"><span>客戶應付</span><span>${money(c.total)}</span></div>`;
+  else h += `<div class="big"><span>客戶應付</span><span>${money(c.total)}</span></div>`;
+  box.innerHTML = h;
+  renderRev();
+}
+function renderRev() {
+  const d = doc(), out = $("#revOut"), btn = $("#btnRevApply"), t = num($("#f-target").value);
+  btn.hidden = true;
+  if (!t) { out.textContent = "輸入想實拿的金額，會算出報價要開多少才不會被扣到少拿。"; return; }
+  if (!PRO) { out.textContent = "反推報價是 Pro 版功能。"; return; }
+  const g = grossFor(t, d.cat, d.nhiExempt, store.rates), x = deduct(g, d.cat, d.nhiExempt, store.rates);
+  out.innerHTML = `報酬總額要開 <b>${money(g)}</b>，扣掉所得稅 ${money(x.wht)}、補充保費 ${money(x.nhi)} 後實拿 <b>${money(x.net)}</b>。`;
+  btn.hidden = !(d.items.length === 1 && num(d.items[0].qty) === 1);
+  btn.dataset.g = g;
+}
+
+function fit() {
+  const stage = $("#stage"), paper = $("#paper"), wrap = $("#paperWrap");
+  const avail = stage.clientWidth - parseFloat(getComputedStyle(stage).paddingLeft) * 2;
+  if (avail <= 0) return;
+  const s = Math.min(1, avail / 794);
+  paper.style.transform = s < 1 ? `scale(${s})` : "";
+  wrap.style.width = 794 * s + "px";
+  wrap.style.height = paper.offsetHeight * s + "px";
+}
+
+/* ── 表單 ── */
+function fillForm() {
+  const d = doc();
+  $$("[data-k]").forEach(el => { const v = getPath(d, el.dataset.k); if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? ""; });
+  $$("[data-r]").forEach(el => { el.value = store.rates[el.dataset.r]; });
+  $("#f-roc").checked = !!store.roc;
+  renderItems(); syncUI();
+}
+function syncUI() {
+  const d = doc(), personal = modeOf(d) === "personal";
+  $$("#typeSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.type === d.type));
+  $$("[data-show]").forEach(el => { el.hidden = el.dataset.show !== d.type; });
+  $$("[data-hide]").forEach(el => { el.hidden = el.dataset.hide === d.type; });
+  $$("[data-personal]").forEach(el => { el.style.display = personal ? "flex" : "none"; });
+  $("#sellerTitle").textContent = d.type === "labor" ? "領款人（你）" : "我方資料";
+  $("#sellerNameLab").textContent = d.type === "labor" ? "姓名" : "名稱／工作室";
+  $("#clientTitle").textContent = d.type === "labor" ? "給付單位（客戶）" : "客戶資料";
+  $("#itemsTitle").textContent = d.type === "labor" ? "勞務內容" : "品項";
+  $("#sampleNote").hidden = !store.isSample;
+  $("#liteNote").hidden = PRO;
+  const hasLogo = PRO && !!d.seller.logo;
+  $("#logoPrev").hidden = !hasLogo; $("#btnLogoDel").hidden = !hasLogo;
+  if (hasLogo) $("#logoPrev").src = d.seller.logo;
+  $$("#swatches button").forEach(b => b.setAttribute("aria-pressed", b.dataset.c === d.accent));
+  const pick = $("#clientPick");
+  pick.innerHTML = `<option value="">選擇常用客戶…（${store.clients.length}）</option>` + store.clients.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("");
+}
+function renderItems() {
+  const d = doc();
+  $("#items").innerHTML = d.items.map((it, i) => `
+    <div class="item" data-i="${i}">
+      <div class="item-top">
+        <input id="it-name-${i}" data-f="name" value="${esc(it.name)}" placeholder="品項名稱" aria-label="品項名稱">
+        <button class="icon" type="button" data-act="up" title="上移" aria-label="上移"${i === 0 ? " disabled" : ""}>↑</button>
+        <button class="icon" type="button" data-act="down" title="下移" aria-label="下移"${i === d.items.length - 1 ? " disabled" : ""}>↓</button>
+        <button class="icon" type="button" data-act="del" title="刪除" aria-label="刪除品項">×</button>
+      </div>
+      <input id="it-desc-${i}" data-f="desc" value="${esc(it.desc)}" placeholder="說明（選填）" aria-label="品項說明">
+      <div class="item-nums">
+        <label>數量<input id="it-qty-${i}" type="number" min="0" step="any" data-f="qty" value="${esc(it.qty)}"></label>
+        <label>單位<input id="it-unit-${i}" data-f="unit" value="${esc(it.unit)}"></label>
+        <label>單價<input id="it-price-${i}" type="number" min="0" step="any" data-f="price" value="${esc(it.price)}"></label>
+        <output>${money(num(it.qty) * num(it.price))}</output>
+      </div>
+    </div>`).join("");
+  $("#itemsCount").textContent = d.items.length + " 項";
+}
+function touched() { store.isSample = false; $("#sampleNote").hidden = true; }
+function update() { save(); renderPaper(); }
+
+function onField(e) {
+  const el = e.target, d = doc();
+  if (el.dataset.k) {
+    const v = el.type === "checkbox" ? el.checked : el.type === "number" ? num(el.value) : el.value;
+    setPath(d, el.dataset.k, v);
+    if (el.dataset.k === "no") d.autoNo = false;
+    if (el.dataset.k === "date" && d.autoNo) { d.no = nextNo(d.type, d.date); $("#f-no").value = d.no; }
+    if (el.dataset.k === "taxMode") syncUI();
+    touched(); update();
+  } else if (el.dataset.f) {
+    const row = el.closest(".item"), i = +row.dataset.i, it = d.items[i];
+    it[el.dataset.f] = el.type === "number" ? num(el.value) : el.value;
+    $("output", row).textContent = money(num(it.qty) * num(it.price));
+    touched(); update();
+  } else if (el.dataset.r) {
+    store.rates[el.dataset.r] = num(el.value); update();
+  } else if (el.id === "f-target") renderRev();
+  else if (el.id === "f-roc") { store.roc = el.checked; update(); }
+}
+$("#editor").addEventListener("input", onField);
+$("#editor").addEventListener("change", e => { if (e.target.matches("select,input[type=checkbox],input[type=date]")) onField(e); });
+
+$("#items").addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const d = doc(), i = +b.closest(".item").dataset.i, a = b.dataset.act;
+  if (a === "del") { d.items.splice(i, 1); if (!d.items.length) d.items.push({ name: "", desc: "", qty: 1, unit: "式", price: 0 }); }
+  if (a === "up" && i > 0) [d.items[i - 1], d.items[i]] = [d.items[i], d.items[i - 1]];
+  if (a === "down" && i < d.items.length - 1) [d.items[i + 1], d.items[i]] = [d.items[i], d.items[i + 1]];
+  touched(); renderItems(); update();
+});
+$("#btnAddItem").onclick = () => {
+  doc().items.push({ name: "", desc: "", qty: 1, unit: "式", price: 0 });
+  touched(); renderItems(); update();
+  $(`#it-name-${doc().items.length - 1}`).focus();
+};
+
+/* ── 類型切換、新單據 ── */
+$("#typeSeg").addEventListener("click", e => {
+  const b = e.target.closest("[data-type]"); if (!b) return;
+  const d = doc(); if (d.type === b.dataset.type) return;
+  d.type = b.dataset.type;
+  if (d.autoNo) d.no = nextNo(d.type, d.date);
+  fillForm(); update();
+});
+function newDoc(clearAll) {
+  const d = doc();
+  store.doc = blankDoc(clearAll ? { type: d.type } : d);
+  store.doc.no = nextNo(store.doc.type, store.doc.date);
+  store.isSample = false;
+  fillForm(); update();
+}
+$("#btnNew").onclick = () => ask("開新單據", "會清空客戶與品項，保留你的我方資料、收款帳戶與條款。目前單據若需要保留，請先存進單據匣或存成 PDF。", () => { newDoc(false); toast("已開新單據"); });
+$("#btnClearSample").onclick = () => { newDoc(true); toast("已清空範例資料"); };
+
+/* ── Pro 功能 ── */
+function needPro() { if (PRO) return true; $("#dlgUp").showModal(); return false; }
+$$("[data-upgrade]").forEach(b => b.onclick = () => $("#dlgUp").showModal());
+
+$("#swatches").innerHTML = ACCENTS.map(([n, c]) => `<button type="button" data-c="${c}" title="${n}" aria-label="${n}" style="background:${c}"></button>`).join("");
+$("#swatches").addEventListener("click", e => {
+  const b = e.target.closest("[data-c]"); if (!b || !needPro()) return;
+  doc().accent = b.dataset.c; syncUI(); update();
+});
+$("#btnLogo").onclick = () => { if (needPro()) $("#logoFile").click(); };
+$("#logoFile").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const k = Math.min(1, 480 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    doc().seller.logo = cv.toDataURL("image/png"); URL.revokeObjectURL(url);
+    syncUI(); update(); toast("已放上 Logo");
+  };
+  img.onerror = () => toast("這個檔案不是可用的圖片");
+  img.src = url; e.target.value = "";
+};
+$("#btnLogoDel").onclick = () => { doc().seller.logo = ""; syncUI(); update(); };
+
+$("#btnSaveClient").onclick = () => {
+  if (!needPro()) return;
+  const c = doc().client; if (!c.name.trim()) return toast("請先填客戶名稱");
+  const i = store.clients.findIndex(x => x.name === c.name);
+  if (i >= 0) store.clients[i] = { ...c }; else store.clients.push({ ...c });
+  syncUI(); save(); toast(i >= 0 ? "已更新常用客戶" : "已存為常用客戶");
+};
+$("#clientPick").onchange = e => {
+  const v = e.target.value; if (v === "") return;
+  if (!needPro()) { e.target.value = ""; return; }
+  doc().client = { ...store.clients[+v] }; touched(); fillForm(); update();
+};
+$("#btnRevApply").onclick = e => {
+  doc().items[0].price = +e.currentTarget.dataset.g; touched(); renderItems(); update(); toast("已套用到單價");
+};
+
+function renderBox() {
+  const list = $("#docList");
+  if (!store.docs.length) { list.innerHTML = `<p class="hint">還沒有存過單據。按下方「儲存目前單據」，之後可以隨時載入或複製成新單。</p>`; return; }
+  list.innerHTML = store.docs.slice().reverse().map(x => {
+    const c = calc(x.doc, store.rates);
+    return `<div class="docrow" data-id="${x.doc.id}"><div><b>${TYPES[x.doc.type].zh}　${esc(x.doc.client.name || "未命名客戶")}</b>
+      <small>${esc(x.doc.no)}　${fmtDate(x.doc.date)}　${money(c.total)}</small></div>
+      <button class="btn small" type="button" data-act="load">載入</button>
+      <button class="btn small" type="button" data-act="copy">複製成新單</button>
+      <button class="btn small danger" type="button" data-act="del">刪除</button></div>`;
+  }).join("");
+}
+$("#btnBox").onclick = () => { if (!needPro()) return; renderBox(); $("#dlgBox").showModal(); };
+$("#btnSaveDoc").onclick = () => {
+  const d = JSON.parse(JSON.stringify(doc())), i = store.docs.findIndex(x => x.doc.id === d.id);
+  if (i >= 0) store.docs[i] = { savedAt: Date.now(), doc: d }; else store.docs.push({ savedAt: Date.now(), doc: d });
+  save(); renderBox(); toast(i >= 0 ? "已更新單據匣裡的這張單" : "已存進單據匣");
+};
+$("#docList").addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const id = b.closest(".docrow").dataset.id, i = store.docs.findIndex(x => x.doc.id === id), a = b.dataset.act;
+  if (a === "del") { store.docs.splice(i, 1); save(); renderBox(); toast("已刪除"); return; }
+  store.doc = JSON.parse(JSON.stringify(store.docs[i].doc));
+  if (a === "copy") { Object.assign(store.doc, { id: "d" + Date.now().toString(36), date: today(), autoNo: true }); store.doc.no = nextNo(store.doc.type, store.doc.date); }
+  store.isSample = false; fillForm(); update(); $("#dlgBox").close(); toast(a === "copy" ? "已複製成新單據" : "已載入");
+});
+
+$("#btnExport").onclick = () => {
+  if (!needPro()) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 1)], { type: "application/json" }));
+  a.download = `單據備份-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast("已匯出備份檔");
+};
+$("#btnImport").onclick = () => { if (needPro()) $("#importFile").click(); };
+$("#importFile").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => {
+    const s = JSON.parse(t);
+    if (!s.doc || !Array.isArray(s.doc.items)) throw new Error("格式不符");
+    ask("匯入備份", "匯入後會取代目前這個瀏覽器裡的所有單據與客戶資料，確定要匯入嗎？", () => {
+      store = { ...s, rates: { ...DEFAULT_RATES, ...(s.rates || {}) }, docs: s.docs || [], clients: s.clients || [] };
+      fillForm(); update(); toast("已匯入備份");
+    });
+  }).catch(() => toast("這不是有效的備份檔"));
+  e.target.value = "";
+};
+$("#btnRatesReset").onclick = () => { store.rates = { ...DEFAULT_RATES }; fillForm(); update(); toast("已還原 115 年度預設值"); };
+
+/* ── 對話框、提示、列印 ── */
+$$("dialog").forEach(dl => dl.addEventListener("click", e => { if (e.target === dl || e.target.closest("[data-close]")) dl.close(); }));
+$("#btnHelp").onclick = () => $("#dlgHelp").showModal();
+let cfYes = null;
+function ask(title, text, yes) { $("#cfTitle").textContent = title; $("#cfText").textContent = text; cfYes = yes; $("#dlgConfirm").showModal(); }
+$("#cfNo").onclick = () => $("#dlgConfirm").close();
+$("#cfYes").onclick = () => { $("#dlgConfirm").close(); if (cfYes) cfYes(); };
+let toastTimer;
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 2200); }
+
+$("#btnPrint").onclick = () => window.print();
+const baseTitle = SHOP.brand;
+window.addEventListener("beforeprint", () => { const d = doc(); document.title = [TYPES[d.type].zh, d.no, d.client.name].filter(Boolean).join("_"); });
+window.addEventListener("afterprint", () => { document.title = baseTitle; fit(); });
+
+$$(".mobile-tabs button").forEach(b => b.onclick = () => { document.body.dataset.view = b.dataset.view; syncTabs(); fit(); });
+function syncTabs() { $$(".mobile-tabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === document.body.dataset.view)); }
+window.addEventListener("resize", fit);
+
+/* ── 啟動 ── */
+document.title = SHOP.brand;
+$("#brandName").textContent = SHOP.brand;
+$("#editionTag").textContent = PRO ? "PRO" : "免費版";
+document.body.classList.toggle("lite", !PRO);
+if (SHOP.upgradeUrl) { $("#upLink").href = SHOP.upgradeUrl; $("#upLink").hidden = false; }
+if (!doc().no) doc().no = nextNo(doc().type, doc().date);
+syncTabs(); fillForm(); renderPaper();
+</script>
+</body>
+</html>
