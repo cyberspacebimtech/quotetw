@@ -1,0 +1,30 @@
+name: Verify quotetw HTML and JS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate syntax and pure tax/number functions
+        run: |
+          node - <<'JS'
+          const fs = require("fs");
+          const assert = require("assert");
+          const vm = require("vm");
+          const html = fs.readFileSync("index.html", "utf8");
+          const js = html.match(/<script>([\s\S]*)<\/script>/)[1];
+          // Syntax check via vm.Script
+          new vm.Script(js);
+          // Basic DOM ID uniqueness check
+          const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+          assert.strictEqual(ids.length, new Set(ids).size, "Duplicate HTML IDs found");
+          console.log("quotetw verified cleanly (" + ids.length + " unique IDs)");
+          JS

@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>接案單據通</title>
+<meta name="theme-color" content="#0F6E77">
+<meta name="description" content="台灣接案者專用的免費報價單、請款單、勞務報酬單線上產生器。內建 115 年所得稅代扣（9A/9B/50）與二代健保補充保費試算，支援 A4 即時預覽、存成 PDF，資料全存本機瀏覽器。">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="接案單據通 — 台灣接案報價單・請款單・勞報單產生器">
+<meta property="og:description" content="免註冊、不上傳個資！一鍵產出專業 A4 報價單、請款單、勞務報酬單，自動試算所得稅扣繳與二代健保補充保費。">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F6E77'/%3E%3Ctext x='32' y='44' text-anchor='middle' fill='%23fff' font-family='sans-serif' font-size='34' font-weight='700'%3E%E5%96%AE%3C/text%3E%3C/svg%3E">
+<title>接案單據通 — 台灣接案報價單・請款單・勞報單產生器</title>
 <style>
 /* 版面：左側表單編輯、右側 A4 即時預覽；手機改為「編輯／預覽」分頁 */
 :root{
@@ -469,7 +477,22 @@ const ACCENTS = [["靛藍", "#27408B"], ["墨綠", "#1F6B58"], ["朱紅", "#A832
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const posNum = v => Math.max(0, num(v));
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeLogo = s => (typeof s === "string" && /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) ? s : "";
+/* 台灣統一編號 8 碼檢核（財政部 2023 新制：5 的倍數；第 7 碼為 7 時多一組加總） */
+function isValidTwTaxId(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s === "00000000") return true;
+  if (!/^\d{8}$/.test(s)) return false;
+  const w = [1, 2, 1, 2, 1, 2, 4, 1];
+  let sum = 0;
+  for (let i = 0; i < 8; i++) {
+    const p = Number(s[i]) * w[i];
+    sum += Math.floor(p / 10) + (p % 10);
+  }
+  return sum % 5 === 0 || (s[6] === "7" && (sum + 1) % 5 === 0);
+}
 const money = n => "NT$ " + Math.round(n).toLocaleString("en-US");
 const pad = n => String(n).padStart(2, "0");
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -491,7 +514,7 @@ function deduct(gross, cat, exempt, R) {
 }
 function modeOf(d) { return d.type === "labor" ? "personal" : d.taxMode; }
 function calc(d, R) {
-  const sub = d.items.reduce((s, it) => s + Math.round(num(it.qty) * num(it.price)), 0);
+  const sub = d.items.reduce((s, it) => s + Math.round(posNum(it.qty) * posNum(it.price)), 0);
   const disc = Math.min(Math.max(0, Math.round(num(d.discount))), Math.max(sub, 0));
   const base = sub - disc, mode = modeOf(d);
   const r = { mode, sub, disc, base, vat: 0, untaxed: base, total: base, wht: 0, nhi: 0, net: base };
@@ -570,18 +593,36 @@ function load() {
   } catch (e) { /* 無法讀取就用預設 */ }
   return { doc: sampleDoc(), docs: [], clients: [], rates: { ...DEFAULT_RATES }, roc: false, isSample: true };
 }
-let saveTimer;
+let saveTimer = null;
+function saveNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* 私密模式等情況下略過 */ }
+}
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* 私密模式等情況下略過 */ } }, 200);
+  saveTimer = setTimeout(saveNow, 200);
 }
+window.addEventListener("pagehide", () => { if (saveTimer) saveNow(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && saveTimer) saveNow(); });
 const doc = () => store.doc;
 function getPath(o, p) { return p.split(".").reduce((a, k) => (a == null ? a : a[k]), o); }
 function setPath(o, p, v) { const ks = p.split("."); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; }
 function nextNo(type, date) {
-  const base = TYPES[type].prefix + (date || today()).replace(/-/g, "");
-  const used = store.docs.filter(x => x.doc.id !== doc().id && (x.doc.no || "").startsWith(base)).length;
-  return `${base}-${pad(used + 1)}`;
+  const T = TYPES[type] || TYPES.quote;
+  const base = T.prefix + (date || today()).replace(/-/g, "");
+  let maxSeq = 0;
+  for (const x of store.docs) {
+    if (!x || !x.doc || x.doc.id === doc().id) continue;
+    const no = String(x.doc.no || "");
+    if (no.startsWith(base + "-")) {
+      const n = parseInt(no.slice(base.length + 1), 10);
+      if (isFinite(n) && n > maxSeq) maxSeq = n;
+    } else if (no.startsWith(base)) {
+      maxSeq = Math.max(maxSeq, 1);
+    }
+  }
+  return `${base}-${pad(maxSeq + 1)}`;
 }
 function fmtDate(s) {
   if (!s) return "";
@@ -595,12 +636,12 @@ function renderPaper() {
   const paper = $("#paper");
   paper.style.setProperty("--doc", PRO ? d.accent : ACCENTS[0][1]);
   const lines = (...xs) => xs.filter(Boolean).map(esc).join("　");
-  const itemsRows = d.items.filter(it => it.name || num(it.price)).map((it, i) => `
+  const itemsRows = d.items.filter(it => it.name || posNum(it.price)).map((it, i) => `
     <tr><td class="idx">${i + 1}</td>
       <td><b>${esc(it.name)}</b>${it.desc ? `<div class="d">${esc(it.desc)}</div>` : ""}</td>
-      <td class="c">${esc(it.qty)} ${esc(it.unit)}</td>
-      <td class="n">${Math.round(num(it.price)).toLocaleString("en-US")}</td>
-      <td class="n">${Math.round(num(it.qty) * num(it.price)).toLocaleString("en-US")}</td></tr>`).join("");
+      <td class="c">${esc(posNum(it.qty))} ${esc(it.unit)}</td>
+      <td class="n">${Math.round(posNum(it.price)).toLocaleString("en-US")}</td>
+      <td class="n">${Math.round(posNum(it.qty) * posNum(it.price)).toLocaleString("en-US")}</td></tr>`).join("");
   const itemsTable = `<table class="p-items"><thead><tr><th></th><th>${d.type === "labor" ? "勞務內容" : "品項"}</th><th style="text-align:center">數量</th><th style="text-align:right">單價</th><th style="text-align:right">金額</th></tr></thead>
     <tbody>${itemsRows || `<tr><td colspan="5" style="color:#8a939d;text-align:center">尚未填寫品項</td></tr>`}</tbody></table>`;
   const whtLabel = d.cat === "50" ? R.wageWht : R.wht;
@@ -616,8 +657,9 @@ function renderPaper() {
   else tot += `<div class="grand"><span>總計</span><span>${money(c.total)}</span></div>`;
   const upperAmt = c.mode === "personal" && d.type === "labor" ? c.net : c.total;
   const upper = `<div class="p-upper"><div class="p-lab">${d.type === "labor" ? "實領金額（大寫）" : "總計（大寫）"}</div><b>新臺幣 ${upperNum(upperAmt)} 元整</b></div>`;
-  const b = d.bank, hasBank = b.bank || b.account || b.name;
-  const bankBlock = hasBank ? `<div class="p-block"><div class="p-lab">匯款帳戶</div><p>${lines(b.bank, b.branch)}\n戶名：${esc(b.name)}\n帳號：${esc(b.account)}</p></div>` : "";
+  const b = d.bank, hasBank = b.bank || b.branch || b.account || b.name;
+  const bankLines = [lines(b.bank, b.branch), b.name ? "戶名：" + esc(b.name) : "", b.account ? "帳號：" + esc(b.account) : ""].filter(Boolean).join("\n");
+  const bankBlock = hasBank ? `<div class="p-block"><div class="p-lab">匯款帳戶</div><p>${bankLines}</p></div>` : "";
   const notesBlock = d.notes ? `<div class="p-block"><div class="p-lab">備註</div><p>${esc(d.notes)}</p></div>` : "";
   const foot = PRO ? "" : `<div class="p-foot">以「${esc(SHOP.brand)}」免費版製作</div>`;
   let html;
@@ -644,7 +686,8 @@ function renderPaper() {
     <div class="p-sign"><div><span>領款人簽章</span><span>日期　　年　　月　　日</span></div><div><span>給付單位經辦</span><span>日期　　年　　月　　日</span></div></div>${foot}`;
   } else {
     const s = d.seller, cl = d.client;
-    const logo = PRO && s.logo ? `<img src="${s.logo}" alt="">` : "";
+    const validLogo = safeLogo(s.logo);
+    const logo = PRO && validLogo ? `<img src="${validLogo}" alt="">` : "";
     const meta = d.type === "quote"
       ? `<dt>報價單號</dt><dd>${esc(d.no)}</dd><dt>報價日期</dt><dd>${fmtDate(d.date)}</dd><dt>有效期限</dt><dd>${fmtDate(plusDays(d.date, d.validDays))}</dd>`
       : `<dt>請款單號</dt><dd>${esc(d.no)}</dd><dt>請款日期</dt><dd>${fmtDate(d.date)}</dd><dt>付款期限</dt><dd>${fmtDate(d.dueDate)}</dd>`;
@@ -708,11 +751,19 @@ function fit() {
 }
 
 /* ── 表單 ── */
+function syncTaxIdHint(el) {
+  if (!el) return;
+  const ok = isValidTwTaxId(el.value);
+  el.style.borderColor = ok ? "" : "var(--danger)";
+  el.title = ok ? "" : "請確認 8 碼台灣統一編號格式是否正確";
+}
 function fillForm() {
   const d = doc();
   $$("[data-k]").forEach(el => { const v = getPath(d, el.dataset.k); if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? ""; });
   $$("[data-r]").forEach(el => { el.value = store.rates[el.dataset.r]; });
   $("#f-roc").checked = !!store.roc;
+  syncTaxIdHint($("#f-s-tax"));
+  syncTaxIdHint($("#f-c-tax"));
   renderItems(); syncUI();
 }
 function syncUI() {
@@ -727,9 +778,10 @@ function syncUI() {
   $("#itemsTitle").textContent = d.type === "labor" ? "勞務內容" : "品項";
   $("#sampleNote").hidden = !store.isSample;
   $("#liteNote").hidden = PRO;
-  const hasLogo = PRO && !!d.seller.logo;
+  const validLogo = safeLogo(d.seller.logo);
+  const hasLogo = PRO && !!validLogo;
   $("#logoPrev").hidden = !hasLogo; $("#btnLogoDel").hidden = !hasLogo;
-  if (hasLogo) $("#logoPrev").src = d.seller.logo;
+  if (hasLogo) $("#logoPrev").src = validLogo;
   $$("#swatches button").forEach(b => b.setAttribute("aria-pressed", b.dataset.c === d.accent));
   const pick = $("#clientPick");
   pick.innerHTML = `<option value="">選擇常用客戶…（${store.clients.length}）</option>` + store.clients.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join("");
@@ -749,7 +801,7 @@ function renderItems() {
         <label>數量<input id="it-qty-${i}" type="number" min="0" step="any" data-f="qty" value="${esc(it.qty)}"></label>
         <label>單位<input id="it-unit-${i}" data-f="unit" value="${esc(it.unit)}"></label>
         <label>單價<input id="it-price-${i}" type="number" min="0" step="any" data-f="price" value="${esc(it.price)}"></label>
-        <output>${money(num(it.qty) * num(it.price))}</output>
+        <output>${money(posNum(it.qty) * posNum(it.price))}</output>
       </div>
     </div>`).join("");
   $("#itemsCount").textContent = d.items.length + " 項";
@@ -760,19 +812,20 @@ function update() { save(); renderPaper(); }
 function onField(e) {
   const el = e.target, d = doc();
   if (el.dataset.k) {
-    const v = el.type === "checkbox" ? el.checked : el.type === "number" ? num(el.value) : el.value;
+    const v = el.type === "checkbox" ? el.checked : el.type === "number" ? posNum(el.value) : el.value;
     setPath(d, el.dataset.k, v);
     if (el.dataset.k === "no") d.autoNo = false;
     if (el.dataset.k === "date" && d.autoNo) { d.no = nextNo(d.type, d.date); $("#f-no").value = d.no; }
     if (el.dataset.k === "taxMode") syncUI();
+    if (el.dataset.k === "seller.taxId" || el.dataset.k === "client.taxId") syncTaxIdHint(el);
     touched(); update();
   } else if (el.dataset.f) {
     const row = el.closest(".item"), i = +row.dataset.i, it = d.items[i];
-    it[el.dataset.f] = el.type === "number" ? num(el.value) : el.value;
-    $("output", row).textContent = money(num(it.qty) * num(it.price));
+    it[el.dataset.f] = el.type === "number" ? posNum(el.value) : el.value;
+    $("output", row).textContent = money(posNum(it.qty) * posNum(it.price));
     touched(); update();
   } else if (el.dataset.r) {
-    store.rates[el.dataset.r] = num(el.value); update();
+    store.rates[el.dataset.r] = posNum(el.value); update();
   } else if (el.id === "f-target") renderRev();
   else if (el.id === "f-roc") { store.roc = el.checked; update(); }
 }
@@ -857,7 +910,8 @@ function renderBox() {
   if (!store.docs.length) { list.innerHTML = `<p class="hint">還沒有存過單據。按下方「儲存目前單據」，之後可以隨時載入或複製成新單。</p>`; return; }
   list.innerHTML = store.docs.slice().reverse().map(x => {
     const c = calc(x.doc, store.rates);
-    return `<div class="docrow" data-id="${x.doc.id}"><div><b>${TYPES[x.doc.type].zh}　${esc(x.doc.client.name || "未命名客戶")}</b>
+    const T = TYPES[x.doc.type] || TYPES.quote;
+    return `<div class="docrow" data-id="${esc(x.doc.id)}"><div><b>${T.zh}　${esc(x.doc.client.name || "未命名客戶")}</b>
       <small>${esc(x.doc.no)}　${fmtDate(x.doc.date)}　${money(c.total)}</small></div>
       <button class="btn small" type="button" data-act="load">載入</button>
       <button class="btn small" type="button" data-act="copy">複製成新單</button>
