@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0F6E77">
-<meta name="description" content="台灣接案者專用的免費報價單、請款單、勞務報酬單線上產生器。內建 115 年所得稅代扣（9A/9B/50）與二代健保補充保費試算，支援 A4 即時預覽、存成 PDF，資料全存本機瀏覽器。">
+<meta name="description" content="台灣接案者專用的免費報價單、請款單、勞務報酬單線上產生器。內建 115／116 年所得稅代扣（9A/9B/50）與二代健保補充保費試算，支援 A4 即時預覽、存成 PDF，資料全存本機瀏覽器。">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:title" content="接案單據通 — 台灣接案報價單・請款單・勞報單產生器">
@@ -361,9 +361,9 @@ dialog::backdrop{background:rgba(10,16,22,.5)}
     </details>
 
     <details class="sec">
-      <summary>稅率與門檻設定<small>115 年度預設</small></summary>
+      <summary>稅率與門檻設定<small>115／116 年度預設</small></summary>
       <div class="sec-body">
-        <p class="hint">預設值依 115 年（2026）規定。法規每年可能調整，請以國稅局與健保署公告為準，數字可在此自行修改。</p>
+        <p class="hint">預設值依 115、116 年（2026、2027）規定，薪資補充保費起扣會依單據日期的年度自動切換；自行修改後則固定用你填的數字，清空即恢復自動。法規每年可能調整，請以國稅局與健保署公告為準，數字可在此自行修改。</p>
         <div class="g2">
           <label class="f"><span>營業稅率 %</span><input id="r-vat" type="number" step="0.01" data-r="vat"></label>
           <label class="f"><span>補充保費費率 %</span><input id="r-nhi" type="number" step="0.01" data-r="nhi"></label>
@@ -422,7 +422,7 @@ dialog::backdrop{background:rgba(10,16,22,.5)}
     <h3>個人接案會被扣什麼？</h3>
     <ul>
       <li><b>所得稅扣繳</b>：執行業務所得（9A）、稿費（9B）扣 10%；算出來的稅額不超過 2,000 元（也就是單次給付 20,000 元以下）免扣。</li>
-      <li><b>二代健保補充保費</b>：單次給付達 20,000 元扣 2.11%；兼職薪資則是單次達基本工資（115 年為 29,500 元）才扣。</li>
+      <li><b>二代健保補充保費</b>：單次給付達 20,000 元扣 2.11%；兼職薪資則是單次達基本工資（115 年為 29,500 元，116 年起為 30,900 元）才扣。</li>
       <li><b>兼職薪資（50）</b>：單次給付達 90,501 元才預扣 5% 所得稅。</li>
     </ul>
     <p class="hint">被扣繳的稅款不是多繳，隔年 5 月報稅時可以抵稅或退稅。本工具的試算僅供參考，實際金額以付款單位與國稅局、健保署規定為準。</p>
@@ -471,7 +471,10 @@ const TYPES = {
   labor:   { zh: "勞務報酬單", en: "SERVICE FEE RECEIPT", prefix: "L" }
 };
 const CATS = { "9A": "執行業務所得（9A）", "9B": "稿費／版稅／講演鐘點費（9B）", "50": "兼職薪資（50）" };
-const DEFAULT_RATES = { vat: 5, wht: 10, whtFree: 2000, nhi: 2.11, nhiMin: 20000, wageWht: 5, wageMin: 90501, wageNhiMin: 29500 };
+const DEFAULT_RATES = { vat: 5, wht: 10, whtFree: 2000, nhi: 2.11, nhiMin: 20000, wageWht: 5, wageMin: 90501, wageNhiMin: null };
+/* 兼職薪資補充保費起扣＝當年度最低工資，依單據日期的年度套用；每年公告後在此加一行 */
+const WAGE_NHI_MIN = { 2026: 29500, 2027: 30900 };
+const RATES_V = 2;
 const ACCENTS = [["靛藍", "#27408B"], ["墨綠", "#1F6B58"], ["朱紅", "#A8322A"], ["墨黑", "#23282E"], ["赭金", "#8C6218"], ["葡萄紫", "#5A3E8A"]];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -500,6 +503,19 @@ const today = () => iso(new Date());
 const plusDays = (s, n) => { const d = s ? new Date(s + "T00:00:00") : new Date(); d.setDate(d.getDate() + num(n)); return iso(d); };
 
 /* ── 金額試算（純函式） ── */
+/* 沒有該年度資料時，用之前最近的年度；早於最早年度則用最早年度 */
+function wageNhiMinFor(date) {
+  const y = parseInt(date || today(), 10), ys = Object.keys(WAGE_NHI_MIN).map(Number).sort((a, b) => a - b);
+  return WAGE_NHI_MIN[ys.filter(x => x <= y).pop() || ys[0]];
+}
+/* rates.wageNhiMin 為 null 表示依年度自動，數字表示使用者自訂 */
+function ratesFor(d, rates) { return { ...rates, wageNhiMin: rates.wageNhiMin ?? wageNhiMinFor(d.date) }; }
+/* 舊版資料會把當時的預設 29500 一起存下來，視為沒改過，轉成自動 */
+function migrateRates(s) {
+  const r = { ...DEFAULT_RATES, ...(s.rates || {}) };
+  if (!(s.ratesV >= RATES_V) && r.wageNhiMin === 29500) r.wageNhiMin = null;
+  return r;
+}
 function deduct(gross, cat, exempt, R) {
   let wht = 0, nhi = 0;
   if (cat === "50") {
@@ -587,11 +603,11 @@ function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "null");
     if (s && s.doc && Array.isArray(s.doc.items)) {
-      s.rates = { ...DEFAULT_RATES, ...(s.rates || {}) }; s.docs = s.docs || []; s.clients = s.clients || [];
+      s.rates = migrateRates(s); s.ratesV = RATES_V; s.docs = s.docs || []; s.clients = s.clients || [];
       return s;
     }
   } catch (e) { /* 無法讀取就用預設 */ }
-  return { doc: sampleDoc(), docs: [], clients: [], rates: { ...DEFAULT_RATES }, roc: false, isSample: true };
+  return { doc: sampleDoc(), docs: [], clients: [], rates: { ...DEFAULT_RATES }, ratesV: RATES_V, roc: false, isSample: true };
 }
 let saveTimer = null;
 function saveNow() {
@@ -632,7 +648,7 @@ function fmtDate(s) {
 
 /* ── 預覽 ── */
 function renderPaper() {
-  const d = doc(), R = store.rates, c = calc(d, R), T = TYPES[d.type];
+  const d = doc(), R = ratesFor(d, store.rates), c = calc(d, R), T = TYPES[d.type];
   const paper = $("#paper");
   paper.style.setProperty("--doc", PRO ? d.accent : ACCENTS[0][1]);
   const lines = (...xs) => xs.filter(Boolean).map(esc).join("　");
@@ -713,7 +729,7 @@ function renderPaper() {
 }
 
 function renderCalc(c) {
-  const d = doc(), R = store.rates, box = $("#calcBox");
+  const d = doc(), R = ratesFor(d, store.rates), box = $("#calcBox");
   let h = `<div><span>小計${c.disc ? "（已折扣）" : ""}</span><span>${money(c.base)}</span></div>`;
   if (c.mode === "personal") {
     const isWage = d.cat === "50";
@@ -734,7 +750,7 @@ function renderRev() {
   btn.hidden = true;
   if (!t) { out.textContent = "輸入想實拿的金額，會算出報價要開多少才不會被扣到少拿。"; return; }
   if (!PRO) { out.textContent = "反推報價是 Pro 版功能。"; return; }
-  const g = grossFor(t, d.cat, d.nhiExempt, store.rates), x = deduct(g, d.cat, d.nhiExempt, store.rates);
+  const R = ratesFor(d, store.rates), g = grossFor(t, d.cat, d.nhiExempt, R), x = deduct(g, d.cat, d.nhiExempt, R);
   out.innerHTML = `報酬總額要開 <b>${money(g)}</b>，扣掉所得稅 ${money(x.wht)}、補充保費 ${money(x.nhi)} 後實拿 <b>${money(x.net)}</b>。`;
   btn.hidden = !(d.items.length === 1 && num(d.items[0].qty) === 1);
   btn.dataset.g = g;
@@ -757,10 +773,14 @@ function syncTaxIdHint(el) {
   el.style.borderColor = ok ? "" : "var(--danger)";
   el.title = ok ? "" : "請確認 8 碼台灣統一編號格式是否正確";
 }
+function fillRates() {
+  const R = ratesFor(doc(), store.rates);
+  $$("[data-r]").forEach(el => { el.value = R[el.dataset.r]; });
+}
 function fillForm() {
   const d = doc();
   $$("[data-k]").forEach(el => { const v = getPath(d, el.dataset.k); if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? ""; });
-  $$("[data-r]").forEach(el => { el.value = store.rates[el.dataset.r]; });
+  fillRates();
   $("#f-roc").checked = !!store.roc;
   syncTaxIdHint($("#f-s-tax"));
   syncTaxIdHint($("#f-c-tax"));
@@ -816,6 +836,7 @@ function onField(e) {
     setPath(d, el.dataset.k, v);
     if (el.dataset.k === "no") d.autoNo = false;
     if (el.dataset.k === "date" && d.autoNo) { d.no = nextNo(d.type, d.date); $("#f-no").value = d.no; }
+    if (el.dataset.k === "date") fillRates();
     if (el.dataset.k === "taxMode") syncUI();
     if (el.dataset.k === "seller.taxId" || el.dataset.k === "client.taxId") syncTaxIdHint(el);
     touched(); update();
@@ -825,7 +846,9 @@ function onField(e) {
     $("output", row).textContent = money(posNum(it.qty) * posNum(it.price));
     touched(); update();
   } else if (el.dataset.r) {
-    store.rates[el.dataset.r] = posNum(el.value); update();
+    const k = el.dataset.r, v = posNum(el.value);
+    store.rates[k] = k === "wageNhiMin" && (el.value.trim() === "" || v === wageNhiMinFor(d.date)) ? null : v;
+    update();
   } else if (el.id === "f-target") renderRev();
   else if (el.id === "f-roc") { store.roc = el.checked; update(); }
 }
@@ -909,7 +932,7 @@ function renderBox() {
   const list = $("#docList");
   if (!store.docs.length) { list.innerHTML = `<p class="hint">還沒有存過單據。按下方「儲存目前單據」，之後可以隨時載入或複製成新單。</p>`; return; }
   list.innerHTML = store.docs.slice().reverse().map(x => {
-    const c = calc(x.doc, store.rates);
+    const c = calc(x.doc, ratesFor(x.doc, store.rates));
     const T = TYPES[x.doc.type] || TYPES.quote;
     return `<div class="docrow" data-id="${esc(x.doc.id)}"><div><b>${T.zh}　${esc(x.doc.client.name || "未命名客戶")}</b>
       <small>${esc(x.doc.no)}　${fmtDate(x.doc.date)}　${money(c.total)}</small></div>
@@ -947,13 +970,13 @@ $("#importFile").onchange = e => {
     const s = JSON.parse(t);
     if (!s.doc || !Array.isArray(s.doc.items)) throw new Error("格式不符");
     ask("匯入備份", "匯入後會取代目前這個瀏覽器裡的所有單據與客戶資料，確定要匯入嗎？", () => {
-      store = { ...s, rates: { ...DEFAULT_RATES, ...(s.rates || {}) }, docs: s.docs || [], clients: s.clients || [] };
+      store = { ...s, rates: migrateRates(s), ratesV: RATES_V, docs: s.docs || [], clients: s.clients || [] };
       fillForm(); update(); toast("已匯入備份");
     });
   }).catch(() => toast("這不是有效的備份檔"));
   e.target.value = "";
 };
-$("#btnRatesReset").onclick = () => { store.rates = { ...DEFAULT_RATES }; fillForm(); update(); toast("已還原 115 年度預設值"); };
+$("#btnRatesReset").onclick = () => { store.rates = { ...DEFAULT_RATES }; fillForm(); update(); toast("已還原預設值"); };
 
 /* ── 對話框、提示、列印 ── */
 $$("dialog").forEach(dl => dl.addEventListener("click", e => { if (e.target === dl || e.target.closest("[data-close]")) dl.close(); }));
