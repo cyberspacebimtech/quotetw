@@ -26,5 +26,30 @@ jobs:
           // Basic DOM ID uniqueness check
           const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
           assert.strictEqual(ids.length, new Set(ids).size, "Duplicate HTML IDs found");
+          // Year-dependent rate tests (pure functions only, no DOM)
+          const pick = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); assert(i >= 0 && j > i, "Marker not found: " + a); return js.slice(i, j); };
+          const src = pick("const DEFAULT_RATES", "const ACCENTS") + pick("const num =", "const posNum") + pick("const posNum", "\n")
+            + ";const today = () => '2027-06-01';" + pick("/* ── 金額試算", "/* 金額大寫")
+            + ";({ DEFAULT_RATES, calc, ratesFor, migrateRates })";
+          const T = vm.runInNewContext(src);
+          const nhi = (date, price, rates = T.DEFAULT_RATES, cat = "50") => {
+            const d = { type: "labor", date, cat, items: [{ qty: 1, price }], discount: 0 };
+            return T.calc(d, T.ratesFor(d, rates)).nhi;
+          };
+          assert.strictEqual(nhi("2026-12-31", 29499), 0);
+          assert.strictEqual(nhi("2026-12-31", 29500), 622);
+          assert.strictEqual(nhi("2026-12-31", 30000), 633);
+          assert.strictEqual(nhi("2027-01-01", 30000), 0);
+          assert.strictEqual(nhi("2027-01-01", 30899), 0);
+          assert.strictEqual(nhi("2027-01-01", 30900), 652);
+          assert.strictEqual(nhi("2028-01-01", 30899), 0);
+          assert.strictEqual(nhi("2025-01-01", 29500), 622);
+          assert.strictEqual(nhi("", 30000), 0);
+          assert.strictEqual(nhi("2027-01-01", 20000, undefined, "9A"), 422);
+          // Old saved default becomes automatic; custom values survive
+          assert.strictEqual(T.migrateRates({ rates: { wageNhiMin: 29500 } }).wageNhiMin, null);
+          assert.strictEqual(T.migrateRates({ rates: { wageNhiMin: 25000 } }).wageNhiMin, 25000);
+          assert.strictEqual(T.migrateRates({ ratesV: 2, rates: { wageNhiMin: 29500 } }).wageNhiMin, 29500);
+          assert.strictEqual(nhi("2027-01-01", 25000, { ...T.DEFAULT_RATES, wageNhiMin: 25000 }), 528);
           console.log("quotetw verified cleanly (" + ids.length + " unique IDs)");
           JS
